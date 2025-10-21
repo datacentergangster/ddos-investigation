@@ -1,8 +1,11 @@
 #!/bin/bash
 
+
 # Usage: ./ddos_realtime.sh [options]
 
-LOG_FILE="./ddos_realtime_$(date +%Y%m%d_%H%M%S).log"
+# Get current directory for saving files
+CURRENT_DIR="$(pwd)"
+LOG_FILE="$CURRENT_DIR/ddos_realtime_$(date +%Y%m%d_%H%M%S).log"
 
 # Default options
 VERBOSE=false
@@ -24,7 +27,7 @@ while [[ $# -gt 0 ]]; do
             echo "Options:"
             echo "  -v, --verbose    Verbose output"
             echo "  -s, --save       Save output to log file"
-            echo "  -h, --help       Help"
+            echo "  -h, --help       Show this help message"
             exit 0
             ;;
         *)
@@ -43,7 +46,7 @@ log_output() {
 }
 
 # Ask user for date
-echo "=== This will check current connections and print out top requests for domain ==="
+echo "=== DDoS Real-time Detection ==="
 read -p "Enter date in DD/MON/YYYY format (e.g., 24/Jan/2022): " TARGET_DATE
 
 if [ -z "$TARGET_DATE" ]; then
@@ -52,7 +55,7 @@ if [ -z "$TARGET_DATE" ]; then
 fi
 
 # Ask user for hour (optional)
-read -p "Enter hour in HH format (e.g., 20) - Optional - will do 24 hour by default on selected date: " TARGET_HOUR
+read -p "Enter hour in HH format (e.g., 20) - press Enter for 24-hour analysis: " TARGET_HOUR
 
 # Get source IP addresses and numbers of connections
 log_output "1. Analyzing established connections..."
@@ -103,14 +106,14 @@ else
 fi
 
 # Create temporary file for requests analysis in current directory
-tmp_file="./requests_$(date +%s).tmp"
+tmp_file="$CURRENT_DIR/requests_$(date +%s).tmp"
 
 log_output "5. Analyzing access logs..."
 
 # Check if directory exists before cd
 if [ ! -d "/var/www/vhosts/system" ]; then
     log_output "Error: /var/www/vhosts/system directory not found"
-    echo "Please ensure default vhost structure exists"
+    echo "Please ensure you're running this script on the correct server with the required directory structure."
     exit 1
 fi
 
@@ -151,11 +154,11 @@ else
     log_output "No results found or temporary file is empty."
 fi
 
-# Clean up temporary file automatically - probably ask for confirmation someday
-if [ -f "$tmp_file" ]; then
-    rm -f "$tmp_file"
-    log_output "Temporary file cleaned up automatically."
-fi
+# # Clean up temporary file automatically
+# if [ -f "$tmp_file" ]; then
+#     rm -f "$tmp_file"
+#     log_output "Temporary file cleaned up automatically."
+# fi
 
 log_output "=== Process completed ==="
 log_output "Output saved to: $LOG_FILE"
@@ -163,4 +166,3 @@ log_output "Output saved to: $LOG_FILE"
 echo ""
 echo "=== Process completed ==="
 echo "All output has been saved to: $LOG_FILE"
-echo "Temporary files have been automatically cleaned up."

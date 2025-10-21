@@ -1,6 +1,5 @@
 #!/bin/bash
 
-# DDoS Real-time Detection Script
 # Usage: ./ddos_realtime.sh [options]
 
 LOG_FILE="./ddos_realtime_$(date +%Y%m%d_%H%M%S).log"
@@ -25,7 +24,7 @@ while [[ $# -gt 0 ]]; do
             echo "Options:"
             echo "  -v, --verbose    Verbose output"
             echo "  -s, --save       Save output to log file"
-            echo "  -h, --help       Show this help message"
+            echo "  -h, --help       Help"
             exit 0
             ;;
         *)
@@ -44,7 +43,7 @@ log_output() {
 }
 
 # Ask user for date
-echo "=== DDoS Real-time Detection ==="
+echo "=== This will check current connections and print out top requests for domain ==="
 read -p "Enter date in DD/MON/YYYY format (e.g., 24/Jan/2022): " TARGET_DATE
 
 if [ -z "$TARGET_DATE" ]; then
@@ -53,7 +52,7 @@ if [ -z "$TARGET_DATE" ]; then
 fi
 
 # Ask user for hour (optional)
-read -p "Enter hour in HH format (e.g., 20) - press Enter for 24-hour analysis: " TARGET_HOUR
+read -p "Enter hour in HH format (e.g., 20) - Optional - will do 24 hour by default on selected date: " TARGET_HOUR
 
 # Get source IP addresses and numbers of connections
 log_output "1. Analyzing established connections..."
@@ -70,9 +69,18 @@ SYN_RECV_COUNT=$(ss -tan state syn-recv | wc -l)
 echo "SYN_RECV connections: $SYN_RECV_COUNT"
 
 # Find target IP address under attack (if SYN_RECV exists)
+# Use ss instead of netstat if netstat is not available
 if [ "$SYN_RECV_COUNT" -gt 0 ]; then
     log_output "3. Finding target IP addresses under attack (SYN_RECV)..."
-    TARGET_IPS=$(netstat -lpan | grep SYN_RECV | awk '{print $4}' | cut -d: -f1 | sort | uniq -c | sort -nk 1)
+    
+    # Try netstat first, fall back to ss if netstat not found
+    if command -v netstat >/dev/null 2>&1; then
+        TARGET_IPS=$(netstat -lpan | grep SYN_RECV | awk '{print $4}' | cut -d: -f1 | sort | uniq -c | sort -nk 1)
+    else
+        # Use ss command as alternative
+        TARGET_IPS=$(ss -tan state syn-recv | awk '{print $4}' | cut -d: -f1 | sort | uniq -c | sort -nk 1)
+    fi
+    
     if [ -n "$TARGET_IPS" ]; then
         echo "$TARGET_IPS"
     else
@@ -94,15 +102,15 @@ else
     TIME_RANGE="${TARGET_DATE}:${TARGET_HOUR}"
 fi
 
-# Create temporary file for requests analysis
-tmp_file="/tmp/requests_$(date +%s).tmp"
+# Create temporary file for requests analysis in current directory
+tmp_file="./requests_$(date +%s).tmp"
 
 log_output "5. Analyzing access logs..."
 
 # Check if directory exists before cd
 if [ ! -d "/var/www/vhosts/system" ]; then
     log_output "Error: /var/www/vhosts/system directory not found"
-    echo "Please ensure you're running this script on the correct server with the required directory structure."
+    echo "Please ensure default vhost structure exists"
     exit 1
 fi
 
@@ -122,7 +130,6 @@ for i in *; do
         echo -n "$i "; 
         if [ -z "$TARGET_HOUR" ]; then
             # 24-hour analysis - match the date with any hour using more robust pattern
-            # Using grep with word boundary to avoid partial matches
             result=$(grep -c "$TARGET_DATE:" "$i/logs/access_ssl_log" 2>/dev/null)
             echo "$result"
         else
@@ -144,22 +151,16 @@ else
     log_output "No results found or temporary file is empty."
 fi
 
-# Ask for confirmation before cleanup
-read -p "Do you want to delete the temporary file? (y/N): " CONFIRM_CLEANUP
-if [[ $CONFIRM_CLEANUP =~ ^[Yy]$ ]]; then
-    if [ -f "$tmp_file" ]; then
-        rm -f "$tmp_file"
-        log_output "Temporary file deleted."
-    else
-        log_output "Temporary file not found."
-    fi
-else
-    log_output "Temporary file kept: $tmp_file"
+# Clean up temporary file automatically - probably ask for confirmation someday
+if [ -f "$tmp_file" ]; then
+    rm -f "$tmp_file"
+    log_output "Temporary file cleaned up automatically."
 fi
 
-log_output "=== DDoS Real-time Detection Process completed ==="
+log_output "=== Process completed ==="
+log_output "Output saved to: $LOG_FILE"
 
-# Save to log file if requested
-if [ "$SAVE_OUTPUT" = true ]; then
-    echo "Output saved to: $LOG_FILE"
-fi
+echo ""
+echo "=== Process completed ==="
+echo "All output has been saved to: $LOG_FILE"
+echo "Temporary files have been automatically cleaned up."

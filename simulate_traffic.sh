@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Simulate 1000 visits 
+# Simulate 1000 visits S
 ## ask for current domain
 
 echo "=== Simulating 1000 Visits for Testing ==="

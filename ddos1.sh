@@ -1,5 +1,6 @@
 #!/bin/bash
 
+# For real time attack as per First Section of https://support.plesk.com/hc/en-us/articles/12377282594199-How-to-diagnose-a-DoS-DDoS-attack-and-find-websites-under-attack-on-a-Plesk-server
 
 # Usage: ./ddos_realtime.sh [options]
 

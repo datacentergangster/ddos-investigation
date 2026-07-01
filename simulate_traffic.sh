@@ -120,10 +120,3 @@ echo ""
 echo "=== Complete ==="
 echo "Target domain (highest volume): $TARGET_DOMAIN"
 echo "Detector grep token: $GREP_TOKEN"
-echo ""
-echo "Run your detector and enter date '${CURRENT_DATE}' and hour '${CURRENT_HOUR}'."
-echo ""
-echo "Cleanup when done:"
-for domain in "${DOMAINS[@]}"; do
-    echo "  plesk bin subscription --remove $domain"
-done

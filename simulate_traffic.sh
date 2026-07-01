@@ -25,8 +25,8 @@ if [ -z "$SERVER_IP" ]; then
 fi
 echo "Using IP: $SERVER_IP"
 
-# Pick a service plan (subscription --create needs one). Take the first listed.
-SERVICE_PLAN="Default Domain"
+# Pick a service plan (subscription --create needs one).
+SERVICE_PLAN="${SERVICE_PLAN:-Default Domain}"
 echo "Using service plan: $SERVICE_PLAN"
 
 # Unique suffix so re-runs don't collide.

@@ -118,5 +118,4 @@ done
 
 echo ""
 echo "=== Complete ==="
-echo "Target domain (highest volume): $TARGET_DOMAIN"
 echo "Detector grep token: $GREP_TOKEN"

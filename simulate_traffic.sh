@@ -18,11 +18,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 # Pick a service plan (subscription --create needs one). Take the first listed.
-SERVICE_PLAN=$(plesk bin service_plan --list | head -1)
-if [ -z "$SERVICE_PLAN" ]; then
-    echo "ERROR: no service plans found. Create one in Plesk first."
-    exit 1
-fi
+SERVICE_PLAN="Default Domain"
 echo "Using service plan: $SERVICE_PLAN"
 
 # Unique suffix so re-runs don't collide.

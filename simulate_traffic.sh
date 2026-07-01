@@ -42,7 +42,7 @@ for n in $(seq 1 "$NUM_DOMAINS"); do
         -service-plan "$SERVICE_PLAN" \
         -login "$user" \
         -passwd "$pass" \
-        -ip "$(plesk bin ipmanage --list | awk 'NR==1{print $1}')" \
+        -ip "$(plesk bin ipmanage --ip_list | awk 'NR==1{print $1}')" \
         >/dev/null 2>&1; then
         echo "ok"
         DOMAINS+=("$domain")

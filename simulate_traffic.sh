@@ -1,82 +1,129 @@
 #!/bin/bash
+# Create 5 test domains in Plesk, then simulate traffic for DDoS-detection testing.
+set -u
 
-# Simulate 1000 visits test
+VISITS_PER_DOMAIN=1000
+NUM_DOMAINS=5
 
-echo "=== Simulating 1000 Visits for Testing ==="
+echo "=== Plesk DDoS Test Harness ==="
 
-# Ask for current domain
-read -rp "Enter domain to simulate visits for: " DOMAIN
-
-if [ -z "$DOMAIN" ]; then
-    echo "ERROR: No domain provided. Exiting."
+# --- Preconditions -----------------------------------------------------------
+if ! command -v plesk >/dev/null 2>&1; then
+    echo "ERROR: plesk CLI not found. Run this on a Plesk server as root."
+    exit 1
+fi
+if [ "$(id -u)" -ne 0 ]; then
+    echo "ERROR: must run as root."
     exit 1
 fi
 
-echo "Creating test data for domain: ${DOMAIN}"
+# Pick a service plan (subscription --create needs one). Take the first listed.
+SERVICE_PLAN=$(plesk bin service_plan --list | head -1)
+if [ -z "$SERVICE_PLAN" ]; then
+    echo "ERROR: no service plans found. Create one in Plesk first."
+    exit 1
+fi
+echo "Using service plan: $SERVICE_PLAN"
 
-# Get current date and time for log entries
+# Unique suffix so re-runs don't collide.
+SUFFIX=$(date +%s)
+BASE="ddostest"
+declare -a DOMAINS=()
+
+# --- 1. Create 5 domains -----------------------------------------------------
+echo ""
+echo "--- Creating $NUM_DOMAINS domains ---"
+for n in $(seq 1 "$NUM_DOMAINS"); do
+    domain="${BASE}${n}-${SUFFIX}.local"
+    user="dt${n}${SUFFIX}"
+    # username max 32 chars, keep it short
+    user="${user:0:32}"
+    pass="Tt$(openssl rand -base64 12 | tr -dc 'A-Za-z0-9')Aa1!"
+
+    echo -n "Creating $domain ... "
+    if plesk bin subscription --create "$domain" \
+        -owner admin \
+        -service-plan "$SERVICE_PLAN" \
+        -login "$user" \
+        -passwd "$pass" \
+        -ip "$(plesk bin ipmanage --list | awk 'NR==1{print $1}')" \
+        >/dev/null 2>&1; then
+        echo "ok"
+        DOMAINS+=("$domain")
+    else
+        echo "FAILED (may already exist or plan/IP issue), skipping"
+    fi
+done
+
+if [ "${#DOMAINS[@]}" -eq 0 ]; then
+    echo "ERROR: no domains created. Aborting traffic simulation."
+    exit 1
+fi
+
+echo "Created: ${DOMAINS[*]}"
+
+# --- 2. Traffic simulation ---------------------------------------------------
 CURRENT_DATE=$(date "+%d/%b/%Y")
 CURRENT_HOUR=$(date "+%H")
+TIMESTAMP="${CURRENT_DATE}:${CURRENT_HOUR}:$(date +%M):$(date +%S) +0000"
+# Grep-facing token your detector matches: [DD/Mon/YYYY:HH
+GREP_TOKEN="[${CURRENT_DATE}:${CURRENT_HOUR}"
 
-# Build paths from the domain variable
-LOG_DIR="/var/www/vhosts/system/${DOMAIN}/logs"
-LOG_FILE="${LOG_DIR}/access_ssl_log"
-
-# Create the directory structure if it doesn't exist
-mkdir -p "${LOG_DIR}"
-
-# Generate a timestamp for consistent log entries
-TIMESTAMP="${CURRENT_DATE}:${CURRENT_HOUR}"
-
-echo "Creating 1000 simulated visits for ${TIMESTAMP}..."
-
-# Create multiple IP addresses to simulate different visitors
-declare -a ip_addresses=(
-    "192.168.1.10" "192.168.1.11" "192.168.1.12" "192.168.1.13" "192.168.1.14"
-    "192.168.1.15" "192.168.1.16" "192.168.1.17" "192.168.1.18" "192.168.1.19"
-    "10.0.0.10" "10.0.0.11" "10.0.0.12" "10.0.0.13" "10.0.0.14"
-    "172.16.0.10" "172.16.0.11" "172.16.0.12" "172.16.0.13" "172.16.0.14"
+ip_addresses=(
+    192.168.1.10 192.168.1.11 192.168.1.12 192.168.1.13 192.168.1.14
+    10.0.0.10 10.0.0.11 10.0.0.12 10.0.0.13 10.0.0.14
+    172.16.0.10 172.16.0.11 172.16.0.12 172.16.0.13 172.16.0.14
+    203.0.113.5 203.0.113.6 198.51.100.7 198.51.100.8 2001:db8::1
 )
-
-# Random user agents for variety
 user_agents=(
-    "Mozilla/5.0 (Linux; Android 10; SM-A505U) AppleWebKit/537.36"
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
     "Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15"
     "curl/7.64.1"
+    "Mozilla/5.0 (compatible; monitoring360bot/1.1; +https://app.360monitoring.com/bot.html)"
 )
+paths=("/" "/index.php" "/wp-login.php" "/admin/" "/api/v1/status")
 
-# Create 1000 simulated log entries
-for i in {1..1000}; do
-    random_ip_index=$((RANDOM % ${#ip_addresses[@]}))
-    ip_address="${ip_addresses[$random_ip_index]}"
+echo ""
+echo "--- Generating $VISITS_PER_DOMAIN visits per domain at $GREP_TOKEN ---"
 
-    random_ua_index=$((RANDOM % ${#user_agents[@]}))
-    user_agent="${user_agents[$random_ua_index]}"
+# Make one domain the clear "attacker target" so the detector has a winner.
+TARGET_DOMAIN="${DOMAINS[0]}"
 
-    log_entry="${ip_address} - - [${TIMESTAMP} +0000] \"GET / HTTP/1.1\" 200 1234 \"-\" \"$user_agent\""
+for domain in "${DOMAINS[@]}"; do
+    log_dir="/var/www/vhosts/system/${domain}/logs"
+    log_file="${log_dir}/access_ssl_log"
+    mkdir -p "$log_dir"
 
-    echo "$log_entry" >> "${LOG_FILE}"
-
-    if [ $((i % 100)) -eq 0 ]; then
-        echo "Generated $i visits..."
+    # Skew volume: target gets full count, others get a fraction.
+    if [ "$domain" = "$TARGET_DOMAIN" ]; then
+        count="$VISITS_PER_DOMAIN"
+    else
+        count=$((VISITS_PER_DOMAIN / (RANDOM % 8 + 2)))
     fi
+
+    echo -n "  $domain -> $count lines ... "
+    {
+        for ((i=1; i<=count; i++)); do
+            ip="${ip_addresses[RANDOM % ${#ip_addresses[@]}]}"
+            ua="${user_agents[RANDOM % ${#user_agents[@]}]}"
+            path="${paths[RANDOM % ${#paths[@]}]}"
+            printf '%s - - [%s] "GET %s HTTP/1.1" 200 1234 "-" "%s"\n' \
+                "$ip" "$TIMESTAMP" "$path" "$ua"
+        done
+    } >> "$log_file"
+    # Plesk logs are owned by root:<vhost group>; keep root-writable, that's fine for test
+    echo "done"
 done
 
 echo ""
-echo "=== Test Data Generation Complete ==="
-echo "Created 1000 simulated visits in:"
-echo "${LOG_FILE}"
+echo "=== Complete ==="
+echo "Target domain (highest volume): $TARGET_DOMAIN"
+echo "Detector grep token: $GREP_TOKEN"
 echo ""
-echo "You can now run your DDoS detection script to verify it works correctly."
-
-# Show sample log entries
+echo "Run your detector and enter date '${CURRENT_DATE}' and hour '${CURRENT_HOUR}'."
 echo ""
-echo "Sample log entries:"
-tail -10 "${LOG_FILE}"
-
-# Show file size and line count
-echo ""
-echo "File information:"
-wc -l "${LOG_FILE}"
+echo "Cleanup when done:"
+for domain in "${DOMAINS[@]}"; do
+    echo "  plesk bin subscription --remove $domain"
+done

@@ -40,8 +40,8 @@ echo "--- Creating $NUM_DOMAINS domains ---"
 for n in $(seq 1 "$NUM_DOMAINS"); do
     domain="${BASE}${n}-${SUFFIX}.local"
     user="dt${n}${SUFFIX}"
-    # username max 32 chars, keep it short
-    user="${user:0:32}"
+    # username max 12 chars
+    user="${user:0:12}"
     pass="Tt$(openssl rand -base64 12 | tr -dc 'A-Za-z0-9')Aa1!"
 
     echo -n "Creating $domain ... "

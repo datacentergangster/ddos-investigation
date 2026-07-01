@@ -17,6 +17,14 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
+# GET SERVER IP: Use the first non-loopback IPv4 address from Plesk's IP list.
+SERVER_IP=$(plesk bin ipmanage --ip_list | awk 'NR>1{print $3; exit}' | sed 's#.*:##; s#/.*##')
+if [ -z "$SERVER_IP" ]; then
+    echo "ERROR: could not determine server IP."
+    exit 1
+fi
+echo "Using IP: $SERVER_IP"
+
 # Pick a service plan (subscription --create needs one). Take the first listed.
 SERVICE_PLAN="Default Domain"
 echo "Using service plan: $SERVICE_PLAN"
@@ -42,7 +50,7 @@ for n in $(seq 1 "$NUM_DOMAINS"); do
         -service-plan "$SERVICE_PLAN" \
         -login "$user" \
         -passwd "$pass" \
-        -ip "$(plesk bin ipmanage --ip_list | awk 'NR==1{print $1}')" \
+        -ip "$SERVER_IP" \
         >/dev/null 2>&1; then
         echo "ok"
         DOMAINS+=("$domain")

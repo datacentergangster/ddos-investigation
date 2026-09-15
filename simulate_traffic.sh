@@ -1,5 +1,5 @@
 #!/bin/bash
-# Create 5 test domains in Plesk, then simulate traffic for DDoS-detection testing.
+# Create test domains in Plesk, then simulate traffic for DDoS-detection testing.
 set -u
 
 VISITS_PER_DOMAIN=1000
@@ -31,7 +31,7 @@ echo "Using service plan: $SERVICE_PLAN"
 
 # Unique suffix so re-runs don't collide.
 SUFFIX=$(date +%s)
-BASE="ddostest"
+BASE="test"
 declare -a DOMAINS=()
 
 # --- 1. Create 5 domains -----------------------------------------------------
